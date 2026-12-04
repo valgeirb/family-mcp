@@ -8,7 +8,7 @@ build.
 
 Before a release, run one short live check of each tool against the public IMO
 services (a handful of requests, for example station 1, Reykjavík) and confirm
-that the gottvedur.is forecast API still has the recorded shape. Offline tests
+that the vedur.is forecast API (`www.vedur.is`) still has the recorded shape. Offline tests
 use recorded fixtures and are not evidence that the live services are unchanged.
 
 From the repository root:

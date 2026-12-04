@@ -4,7 +4,7 @@
     {
       "name": "search_stations",
       "title": "Search IMO stations",
-      "description": "Find IMO measuring stations by name (Icelandic names, for example Reykjavík or Akureyri) from the documented IMO Weather API (api.vedur.is/weather/stations). Covers IMO measuring stations only: a forecast place that is not found here may still exist on gottvedur.is. active true (default) lists stations in use; false lists only decommissioned stations. Returns at most 50 stations with id, type, coordinates and elevation.",
+      "description": "Find IMO measuring stations by name (Icelandic names, for example Reykjavík or Akureyri) from the documented IMO Weather API (api.vedur.is/weather/stations). Covers IMO measuring stations only: a forecast place that is not found here may still exist on vedur.is. active true (default) lists stations in use; false lists only decommissioned stations. Returns at most 50 stations with id, type, coordinates and elevation.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -69,7 +69,7 @@
     {
       "name": "get_forecast",
       "title": "Get a station forecast",
-      "description": "Point forecast for one station or forecast place from the gottvedur.is site API (gottvedur.is/api/forecasts/station), the IMO website's internal JSON API: unversioned, and it may change without notice. Returns daily summaries and the forecast steps exactly as given; steps can be 1, 3 or 6 hours apart (step_hours), times are the source's own, without a UTC offset. If the API changes shape, the tool returns an error; it never falls back to another source. days limits how many days are returned (default: all the source gives, at most 10).",
+      "description": "Point forecast for one station or forecast place from the vedur.is site API (www.vedur.is/api/forecasts/station), the IMO website's internal JSON API: unversioned, and it may change without notice. Returns daily summaries and the forecast steps exactly as given; steps can be 1, 3 or 6 hours apart (step_hours), times are the source's own, without a UTC offset. If the API changes shape, the tool returns an error; it never falls back to another source. days limits how many days are returned (default: all the source gives, at most 10).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -285,7 +285,7 @@
     {
       "name": "get_weather_watch",
       "title": "Get forecasters' weather commentary",
-      "description": "Recent posts from IMO's duty forecasters in the Veðurvakt category of the gottvedur.is vaktin RSS feed, newest first: title, date, link and plain text (HTML removed, at most 2000 characters). This is editorial commentary, not an official warning; use get_weather_alerts for warnings.",
+      "description": "Recent posts from IMO's duty forecasters in the Veðurvakt category of the vedur.is vaktin RSS feed (www.vedur.is/rss.xml/vaktin/), newest first: title, date, link and plain text (HTML removed, at most 2000 characters). This is editorial commentary, not an official warning; use get_weather_alerts for warnings.",
       "inputSchema": {
         "type": "object",
         "properties": {

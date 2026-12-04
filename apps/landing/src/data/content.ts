@@ -262,7 +262,7 @@ export const content = {
           'Get forecasts, the latest observations, official weather warnings and forecaster commentary from the Icelandic Meteorological Office (Veðurstofa Íslands).',
         login: 'No sign-in',
         limitation:
-          'Forecasts come from the gottvedur.is website’s internal API, which may change without notice. Read only.',
+          'Forecasts come from the vedur.is website’s internal API, which may change without notice. Read only.',
       },
     },
   },
@@ -343,7 +343,7 @@ export const content = {
           'Sæktu veðurspár, nýjustu mælingar, opinberar veðurviðvaranir og hugleiðingar veðurfræðings frá Veðurstofu Íslands.',
         login: 'Engin innskráning',
         limitation:
-          'Spárnar koma úr innri forritaskilum gottvedur.is, sem geta breyst án fyrirvara. Aðeins lestur.',
+          'Spárnar koma úr innri forritaskilum vedur.is, sem geta breyst án fyrirvara. Aðeins lestur.',
       },
     },
   },

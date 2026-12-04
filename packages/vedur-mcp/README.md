@@ -63,7 +63,7 @@ timestamps and units are kept as given.
 Start with `search_stations` (for example `Reykjavík`; station `1` is Reykjavík)
 and pass the id to `get_forecast` or `get_observations`. `active: false` lists
 only decommissioned stations. Station search covers IMO measuring stations: a
-forecast place that is not found there may still exist on gottvedur.is.
+forecast place that is not found there may still exist on vedur.is.
 
 `get_weather_alerts` filters to the IMO warning areas: 1 Höfuðborgarsvæðið,
 2 Suðurland, 3 Faxaflói, 4 Breiðafjörður, 5 Vestfirðir, 6 Strandir og
@@ -83,12 +83,12 @@ which are a different numbering. Warnings default to IMO's Icelandic text;
 | Tool                 | Source                                                                                                                                         | Kind                                                    |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | `search_stations`    | `https://api.vedur.is/weather/stations`                                                                                                        | Documented IMO Weather API (OpenAPI, CC BY 4.0)         |
-| `get_forecast`       | `https://www.gottvedur.is/api/forecasts/station/?stationId=…`                                                                                  | The gottvedur.is site's internal JSON API (unversioned) |
+| `get_forecast`       | `https://www.vedur.is/api/forecasts/station/?stationId=…`                                                                                      | The vedur.is site's internal JSON API (unversioned)     |
 | `get_observations`   | `https://api.vedur.is/weather/observations/aws/hour/latest`, then `https://api.vedur.is/weather/observations/synop/latest` when it has no data | Documented IMO Weather API (OpenAPI, CC BY 4.0)         |
 | `get_weather_alerts` | `https://api.vedur.is/cap/capbroker/active/detailed/all`                                                                                       | Documented IMO CAP API (OpenAPI, CC BY 4.0)             |
-| `get_weather_watch`  | `https://www.gottvedur.is/rss.xml/vaktin/`                                                                                                     | gottvedur.is RSS feed, editorial                        |
+| `get_weather_watch`  | `https://www.vedur.is/rss.xml/vaktin/`                                                                                                         | vedur.is RSS feed, editorial                            |
 
-**Internal API caveat.** The forecast comes from the API behind the gottvedur.is
+**Internal API caveat.** The forecast comes from the API behind the vedur.is
 website, which IMO operates but does not document or version. It may change
 without notice. When its shape changes, `get_forecast` returns an error; it never
 switches silently to another source. Its times have no UTC offset (Iceland keeps
@@ -125,7 +125,7 @@ percent-encoded, and every string is bounded.
   and a `vedur-mcp/<version> (+https://github.com/olafurns7/family-mcp)` User-Agent.
 - Requests to api.vedur.is pin `x-vi-api-version`: `2026-02-17` for the Weather
   API and `2026-04-14` for the CAP API, the OpenAPI versions the response shapes
-  were checked against. gottvedur.is requests send no version header.
+  were checked against. www.vedur.is site requests send no version header.
 - Server errors (5xx), timeouts, and connection failures are retried twice, after
   0.3 and 0.9 seconds. A 4xx answer, a redirect, or unexpected data is not retried.
 - Successful responses are cached in memory for 60 seconds, or for the upstream

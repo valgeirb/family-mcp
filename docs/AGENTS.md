@@ -203,7 +203,7 @@ attendance state from a failed request or undocumented value.
   official warning; an old post says nothing about current warnings.
 - Warning `area_id` values are IMO warning areas, not gottvedur.is forecast-region
   ids; never match one id space with the other.
-- `get_forecast` reads the gottvedur.is site's internal, unversioned API. Its
+- `get_forecast` reads the vedur.is site's internal, unversioned API (`www.vedur.is`). Its
   times have no UTC offset and steps can be 1, 3, or 6 hours apart; keep the step
   times rather than calling every step hourly. A shape-change error is not a
   missing forecast to fill from elsewhere.
