@@ -27,7 +27,7 @@ const NO_WARNINGS_CLAIM: &str = "No active or upcoming";
 fn routes(path: &str) -> Reply {
     if path.starts_with("/api.vedur.is/weather/stations?") {
         Reply::fixture("stations.json")
-    } else if path.starts_with("/www.gottvedur.is/api/forecasts/station/?stationId=1") {
+    } else if path.starts_with("/www.vedur.is/api/forecasts/station/?stationId=1") {
         Reply::fixture("forecast.json").header("Cache-Control", "public, max-age=10, s-maxage=10")
     } else if path.starts_with("/api.vedur.is/weather/observations/aws/hour/latest?station_id=1475")
     {
@@ -42,7 +42,7 @@ fn routes(path: &str) -> Reply {
         Reply::body(404, "application/json", fixture("aws-no-data.json"))
     } else if path == CAP {
         Reply::fixture("cap-active.json")
-    } else if path == "/www.gottvedur.is/rss.xml/vaktin/" {
+    } else if path == "/www.vedur.is/rss.xml/vaktin/" {
         Reply::fixture("vaktin.xml").header("Cache-Control", "public, max-age=30, must-revalidate")
     } else {
         Reply::status(404)
@@ -108,7 +108,7 @@ fn search_stations_reads_the_documented_station_list() {
         output["coverage"]
             .as_str()
             .unwrap()
-            .contains("may still exist on gottvedur.is")
+            .contains("may still exist on vedur.is")
     );
     assert_eq!(
         output["source"]["urls"],
@@ -138,7 +138,7 @@ fn get_forecast_keeps_daily_summaries_and_step_times() {
     let output = mcp.ok("get_forecast", json!({"station_id": 1}));
     assert_eq!(
         upstream.seen(),
-        ["/www.gottvedur.is/api/forecasts/station/?stationId=1"]
+        ["/www.vedur.is/api/forecasts/station/?stationId=1"]
     );
     assert!(output["api_note"].as_str().unwrap().contains("unversioned"));
     assert!(
@@ -753,7 +753,7 @@ fn get_weather_watch_returns_veðurvakt_posts_as_plain_text() {
     let upstream = fixtures();
     let mut mcp = Mcp::start(&upstream);
     let output = mcp.ok("get_weather_watch", json!({}));
-    assert_eq!(upstream.seen(), ["/www.gottvedur.is/rss.xml/vaktin/"]);
+    assert_eq!(upstream.seen(), ["/www.vedur.is/rss.xml/vaktin/"]);
     assert!(
         output["note"]
             .as_str()
@@ -920,7 +920,7 @@ fn invalid_arguments_are_refused_before_any_request() {
 }
 
 #[test]
-fn api_vedur_is_requests_pin_their_api_version_and_gottvedur_ones_send_none() {
+fn api_vedur_is_requests_pin_their_api_version_and_site_ones_send_none() {
     let upstream = fixtures();
     let mut mcp = Mcp::start(&upstream);
     mcp.ok("search_stations", json!({"query": "Reykjavík"}));
@@ -939,7 +939,7 @@ fn api_vedur_is_requests_pin_their_api_version_and_gottvedur_ones_send_none() {
         } else if path.starts_with("/api.vedur.is/cap/") {
             Some("2026-04-14")
         } else {
-            assert!(path.starts_with("/www.gottvedur.is/"), "{path}");
+            assert!(path.starts_with("/www.vedur.is/"), "{path}");
             None
         };
         assert_eq!(version.as_deref(), expected, "{path}");

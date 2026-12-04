@@ -21,9 +21,9 @@ const API_VERSIONS: [(&str, &str); 2] = [(WEATHER_API, "2026-02-17"), (CAP_API, 
 
 const API_VERSION: &str = "x-vi-api-version";
 
-/// The www host: since 2026-10 the bare gottvedur.is answers every path with a 301 to it, and
-/// redirects are not followed.
-pub const GOTTVEDUR: &str = "https://www.gottvedur.is";
+/// The IMO website. `www.gottvedur.is` 301s the forecast and vaktin paths here, and the bare
+/// `vedur.is` host 308s to this www host. Redirects are not followed.
+pub const GOTTVEDUR: &str = "https://www.vedur.is";
 
 const USER_AGENT: &str = concat!(
     "vedur-mcp/",
@@ -188,7 +188,7 @@ impl Http {
     fn target(&self, url: &str) -> String {
         #[cfg(feature = "test-origin")]
         {
-            for host in ["https://api.vedur.is/", "https://www.gottvedur.is/"] {
+            for host in ["https://api.vedur.is/", "https://www.vedur.is/"] {
                 if let Some(rest) = url.strip_prefix(host) {
                     let name = &host["https://".len()..host.len() - 1];
                     return format!("{}/{name}/{rest}", self.origin);
@@ -410,10 +410,7 @@ mod tests {
             Some("2026-04-14")
         );
         assert_eq!(api_version("https://api.vedur.is/weatherx/stations"), None);
-        assert_eq!(
-            api_version("https://www.gottvedur.is/rss.xml/vaktin/"),
-            None
-        );
+        assert_eq!(api_version("https://www.vedur.is/rss.xml/vaktin/"), None);
     }
 
     #[test]
@@ -424,7 +421,7 @@ mod tests {
         assert!(!is_cap("https://api.vedur.is/capx/active"));
         assert!(!is_cap("https://api.vedur.is/weather/stations"));
         assert!(!is_cap(
-            "https://www.gottvedur.is/api/forecasts/station/?stationId=1"
+            "https://www.vedur.is/api/forecasts/station/?stationId=1"
         ));
     }
 

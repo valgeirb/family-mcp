@@ -11,10 +11,10 @@ use crate::output::{Output, envelope, timestamp};
 use crate::text;
 
 pub const SHAPE: Fail = Fail::Safe(
-    "The gottvedur.is vaktin feed was not readable RSS. The feed may have changed; no posts were read.",
+    "The vedur.is vaktin feed was not readable RSS. The feed may have changed; no posts were read.",
 );
 
-pub const REFUSED: Fail = Fail::Safe("gottvedur.is refused the vaktin feed request.");
+pub const REFUSED: Fail = Fail::Safe("vedur.is refused the vaktin feed request.");
 
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 
@@ -122,8 +122,8 @@ pub fn shape(fetched: &Fetched, limit: i64) -> Output {
     let matching = posts.len();
     let url = url();
     let mut output = envelope(
-        "gottvedur.is vaktin RSS feed (Veðurvakt)",
-        "gottvedur.is RSS feed",
+        "vedur.is vaktin RSS feed (Veðurvakt)",
+        "vedur.is RSS feed",
         &[&url],
         &[fetched],
     );

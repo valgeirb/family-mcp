@@ -17,7 +17,7 @@ pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 
 const MAX_RESULTS: usize = 50;
 
-const COVERAGE: &str = "IMO measuring stations from the documented Weather API. A forecast place that is not listed here may still exist on gottvedur.is.";
+const COVERAGE: &str = "IMO measuring stations from the documented Weather API. A forecast place that is not listed here may still exist on vedur.is.";
 
 pub fn url(query: &str, active: bool) -> String {
     let mut url =

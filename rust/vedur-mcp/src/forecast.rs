@@ -1,4 +1,4 @@
-//! `get_forecast`: daily summaries and timed steps from the gottvedur.is site API. That API is
+//! `get_forecast`: daily summaries and timed steps from the vedur.is site API. That API is
 //! unversioned; a shape change is a safe error, never a silent switch to another source.
 
 use chrono::NaiveDateTime;
@@ -9,16 +9,16 @@ use crate::http::{Fetched, GOTTVEDUR};
 use crate::output::{Fields, Output, envelope, json_body};
 
 pub const SHAPE: Fail = Fail::Safe(
-    "gottvedur.is returned a forecast in an unexpected shape. Its unversioned site API may have changed; no other source was used and no forecast was read.",
+    "vedur.is returned a forecast in an unexpected shape. Its unversioned site API may have changed; no other source was used and no forecast was read.",
 );
 
 pub const REFUSED: Fail = Fail::Safe(
-    "gottvedur.is has no forecast for this station id (the request was refused). Find ids with search_stations; a forecast place may also be missing from gottvedur.is.",
+    "vedur.is has no forecast for this station id (the request was refused). Find ids with search_stations; a forecast place may also be missing from vedur.is.",
 );
 
 pub const MAX_BYTES: usize = 4 * 1024 * 1024;
 
-const API_NOTE: &str = "gottvedur.is site API: internal to the IMO website, unversioned, and may change without notice. Times are as the source gives them, without a UTC offset (Iceland keeps UTC all year, but the API does not state the zone). Step times are kept as given: steps may be 1, 3 or 6 hours apart, and step_hours is the gap to the previous step.";
+const API_NOTE: &str = "vedur.is site API: internal to the IMO website, unversioned, and may change without notice. Times are as the source gives them, without a UTC offset (Iceland keeps UTC all year, but the API does not state the zone). Step times are kept as given: steps may be 1, 3 or 6 hours apart, and step_hours is the gap to the previous step.";
 
 pub fn url(station_id: i64) -> String {
     format!("{GOTTVEDUR}/api/forecasts/station/?stationId={station_id}")
@@ -104,8 +104,8 @@ pub fn shape(fetched: &Fetched, url: &str, station_id: i64, days: i64) -> Output
     }
 
     let mut output = envelope(
-        "gottvedur.is station forecast",
-        "gottvedur.is site API (internal, unversioned, may change)",
+        "vedur.is station forecast",
+        "vedur.is site API (internal, unversioned, may change)",
         &[url],
         &[fetched],
     );
