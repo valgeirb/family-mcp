@@ -342,6 +342,29 @@ function toConversation(conversation: z.infer<typeof upstreamConversationSchema>
   };
 }
 
+/**
+ * Variables for `scheduleV2`. Abler rejects a missing filter and a filter without `timeAfter`,
+ * so an omitted `from` is today (UTC). Dates are whole UTC days; `to` stays optional and inclusive.
+ * `list_child_schedules` builds its pages through this same filter.
+ */
+export function scheduleVariables(input: z.output<typeof scheduleInput>) {
+  const from = input.from ?? new Date().toISOString().slice(0, 10);
+  const filter: Record<string, string | string[]> = {};
+
+  // Dates are whole UTC days (Iceland keeps UTC); `to` stays inclusive.
+  filter.timeAfter = `${from}T00:00:00.000Z`;
+
+  if (input.to) filter.timeBefore = `${input.to}T23:59:59.999Z`;
+
+  if (input.types) filter.eventTypes = input.types;
+
+  if (input.groupIds) filter.subgroupIds = input.groupIds;
+
+  if (input.participantIds) filter.playerIds = input.participantIds;
+
+  return { first: input.first, cursor: input.after ?? null, filter };
+}
+
 /** The jar of one held operation, and how to persist its rotation. */
 type Session = { jar: CookieJar; save: SaveJar };
 
@@ -561,27 +584,8 @@ export class AblerClient {
   }
 
   private async scheduleWithSession(session: Session, input: z.input<typeof scheduleInput>) {
-    const { from, to, types, groupIds, participantIds, first, after } = scheduleInput.parse(input);
-
-    const filter: Record<string, string | string[]> = {};
-
-    // Dates are whole UTC days (Iceland keeps UTC); `to` stays inclusive.
-    if (from) filter.timeAfter = `${from}T00:00:00.000Z`;
-
-    if (to) filter.timeBefore = `${to}T23:59:59.999Z`;
-
-    if (types) filter.eventTypes = types;
-
-    if (groupIds) filter.subgroupIds = groupIds;
-
-    if (participantIds) filter.playerIds = participantIds;
-
-    const variables = {
-      first,
-      cursor: after ?? null,
-    };
-
-    if (Object.keys(filter).length) Object.assign(variables, { filter });
+    const parsed = scheduleInput.parse(input);
+    const variables = scheduleVariables(parsed);
 
     const data = await this.query(
       session,
@@ -594,7 +598,7 @@ export class AblerClient {
 
     const page = scheduleV2PageSchema.parse(data.schedule);
 
-    if (page.pageInfo.hasNextPage && page.pageInfo.endCursor === after) {
+    if (page.pageInfo.hasNextPage && page.pageInfo.endCursor === parsed.after) {
       throw new SafeError(
         'Abler pagination did not advance. Retry later; do not report this schedule as complete.',
       );
