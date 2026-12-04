@@ -693,39 +693,6 @@ impl Client {
     }
 
     fn schedule_with_session(&self, session: &mut Session, input: &Schedule) -> Result<Value> {
-        let mut filter = Map::new();
-
-        // Dates are whole UTC days (Iceland keeps UTC); `to` stays inclusive.
-        if let Some(from) = &input.from {
-            filter.insert(
-                "timeAfter".to_owned(),
-                json!(format!("{from}T00:00:00.000Z")),
-            );
-        }
-
-        if let Some(to) = &input.to {
-            filter.insert(
-                "timeBefore".to_owned(),
-                json!(format!("{to}T23:59:59.999Z")),
-            );
-        }
-
-        if let Some(types) = &input.types {
-            filter.insert("eventTypes".to_owned(), json!(types));
-        }
-
-        if let Some(groups) = &input.group_ids {
-            filter.insert("subgroupIds".to_owned(), json!(groups));
-        }
-
-        if let Some(participants) = &input.participant_ids {
-            filter.insert("playerIds".to_owned(), json!(participants));
-        }
-        let mut variables = json!({ "first": input.first, "cursor": input.after });
-
-        if !filter.is_empty() {
-            variables["filter"] = Value::Object(filter);
-        }
         let data = self.query(
             session,
             "Schedule",
@@ -734,7 +701,7 @@ impl Client {
       schedule: scheduleV2(pagination: {{ first: $first, after: $cursor }}, filter: $filter) {{ page {{ {EVENT_V2_FIELDS} }} {PAGE_FIELDS} }}
     }}"
             ),
-            variables,
+            schedule_variables(input),
             false,
         )?;
         let page = page_of(&EVENT, as_edges(data.get("schedule")).as_ref())?;
@@ -921,6 +888,69 @@ impl Client {
     }
 }
 
+/// GraphQL variables for `scheduleV2`. Abler rejects a missing filter and a filter without
+/// `timeAfter`, so an omitted `from` is today at `T00:00:00.000Z`. Dates are whole UTC days
+/// (Iceland keeps UTC); `to` stays optional and inclusive. `list_child_schedules` uses this too.
+fn schedule_variables(input: &Schedule) -> Value {
+    let today = utc_today();
+    let from = input.from.as_deref().unwrap_or(today.as_str());
+    let mut filter = Map::new();
+    filter.insert(
+        "timeAfter".to_owned(),
+        json!(format!("{from}T00:00:00.000Z")),
+    );
+
+    if let Some(to) = &input.to {
+        filter.insert(
+            "timeBefore".to_owned(),
+            json!(format!("{to}T23:59:59.999Z")),
+        );
+    }
+
+    if let Some(types) = &input.types {
+        filter.insert("eventTypes".to_owned(), json!(types));
+    }
+
+    if let Some(groups) = &input.group_ids {
+        filter.insert("subgroupIds".to_owned(), json!(groups));
+    }
+
+    if let Some(participants) = &input.participant_ids {
+        filter.insert("playerIds".to_owned(), json!(participants));
+    }
+    let mut variables = json!({ "first": input.first, "cursor": input.after });
+    variables["filter"] = Value::Object(filter);
+    variables
+}
+
+/// Today's UTC calendar date, `YYYY-MM-DD`, matching `Date.toISOString().slice(0, 10)`.
+fn utc_today() -> String {
+    utc_date((js::now_ms() / 86_400_000.0).trunc() as i64)
+}
+
+/// Days since 1970-01-01 as `YYYY-MM-DD`.
+fn utc_date(days: i64) -> String {
+    let (year, month, day) = civil_from_days(days);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// Howard Hinnant's `civil_from_days`: a proleptic Gregorian date from days since 1970-01-01.
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let days = days + 719_468;
+    let era = days.div_euclid(146_097);
+    let of_era = days - era * 146_097;
+    let of_cycle = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * of_cycle + of_cycle / 4 - of_cycle / 100);
+    let month_index = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    (of_cycle + era * 400 + i64::from(month <= 2), month, day)
+}
+
 /// `value ?? null`.
 fn or_null(value: Option<&Value>) -> Value {
     value.cloned().unwrap_or(Value::Null)
@@ -1004,5 +1034,49 @@ mod tests {
         assert!(super::graphql(&json!({ "errors": [{ "extensions": { "code": 1 } }] })).is_none());
         assert_eq!(cookie_header("a=\u{e9}").unwrap().as_bytes(), b"a=\xe9");
         assert!(cookie_header("a=\u{100}").is_none());
+    }
+
+    #[test]
+    fn schedule_variables_always_include_time_after() {
+        assert_eq!(utc_date(0), "1970-01-01");
+        assert_eq!(utc_date(10_957), "2000-01-01");
+        assert_eq!(utc_date(19_782), "2024-02-29");
+        let today = format!("{}T00:00:00.000Z", utc_today());
+        let omitted = schedule_variables(&Schedule {
+            first: 20,
+            ..Schedule::default()
+        });
+        assert_eq!(
+            omitted,
+            json!({ "first": 20, "cursor": null, "filter": { "timeAfter": today } })
+        );
+        let types_only = schedule_variables(&Schedule {
+            types: Some(vec!["TRAINING".to_owned()]),
+            first: 20,
+            ..Schedule::default()
+        });
+        assert_eq!(types_only["filter"]["timeAfter"], today);
+        assert_eq!(types_only["filter"]["eventTypes"], json!(["TRAINING"]));
+        assert!(types_only["filter"].get("timeBefore").is_none());
+        let dated = schedule_variables(&Schedule {
+            from: Some("2026-12-04".to_owned()),
+            to: Some("2026-12-06".to_owned()),
+            types: Some(vec!["TRAINING".to_owned()]),
+            first: 5,
+            after: Some("n1".to_owned()),
+            ..Schedule::default()
+        });
+        assert_eq!(
+            dated,
+            json!({
+                "first": 5,
+                "cursor": "n1",
+                "filter": {
+                    "timeAfter": "2026-12-04T00:00:00.000Z",
+                    "timeBefore": "2026-12-06T23:59:59.999Z",
+                    "eventTypes": ["TRAINING"],
+                }
+            })
+        );
     }
 }

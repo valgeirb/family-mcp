@@ -69,7 +69,7 @@ export function createServer(client = new AblerClient()) {
     'list_schedule',
     {
       description:
-        "Get a page of your practices and other events, including time, place and your family's attendance. Set types to [TRAINING] for practices. Returns pageInfo for pagination.",
+        "Get a page of your practices and other events, including time, place and your family's attendance. Set types to [TRAINING] for practices. Returns pageInfo for pagination. from defaults to today (UTC) when omitted.",
       inputSchema: scheduleInput,
       outputSchema: scheduleResultSchema,
       annotations: READ_ONLY,
