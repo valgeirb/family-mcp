@@ -5,7 +5,7 @@ use serde_json::Value;
 use crate::http::{Fetched, Http};
 use crate::input::{self, Call};
 use crate::output::{CANCELLED, Output, fetch_failure};
-use crate::{alerts, forecast, observations, stations, watch};
+use crate::{alerts, forecast, observations, radar, stations, watch};
 
 const JSON: &str = "application/json";
 
@@ -115,6 +115,25 @@ impl Vedur {
                     .await
                     .map_err(|error| fetch_failure(error, watch::REFUSED))?;
                 self.kept(watch::shape(&fetched, limit), &[&fetched])
+            }
+            Call::RadarNowcast {
+                latitude,
+                longitude,
+                label,
+                radius_km,
+                at,
+            } => {
+                radar::run(
+                    &self.http,
+                    radar::Query {
+                        latitude,
+                        longitude,
+                        label,
+                        radius_km,
+                        at,
+                    },
+                )
+                .await
             }
         }
     }

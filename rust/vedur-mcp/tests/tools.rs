@@ -1,4 +1,4 @@
-//! The five tools over MCP stdio against a loopback IMO serving the recorded fixtures, and every
+//! The tools over MCP stdio against a loopback IMO serving the recorded fixtures, and every
 //! way upstream can fail. Needs the `test-origin` feature, without which the binary would talk to
 //! the live services.
 #![cfg(feature = "test-origin")]
@@ -12,12 +12,13 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use support::{Mcp, NOW, Reply, Upstream, fixture, fixture_json};
 
-const TOOLS: [&str; 5] = [
+const TOOLS: [&str; 6] = [
     "search_stations",
     "get_forecast",
     "get_observations",
     "get_weather_alerts",
     "get_weather_watch",
+    "get_radar_nowcast",
 ];
 
 const CAP: &str = "/api.vedur.is/cap/capbroker/active/detailed/all";
@@ -44,6 +45,16 @@ fn routes(path: &str) -> Reply {
         Reply::fixture("cap-active.json")
     } else if path == "/www.vedur.is/rss.xml/vaktin/" {
         Reply::fixture("vaktin.xml").header("Cache-Control", "public, max-age=30, must-revalidate")
+    } else if path == "/en.vedur.is/weather/observations/radar/" {
+        Reply::body(200, "text/html; charset=utf-8", fixture("radar-page.html"))
+    } else if let Some(name) = path.strip_prefix("/en.vedur.is/photos/radar_sv/") {
+        match name {
+            "261210_1300.png" | "261210_1315.png" | "261210_1330.png" | "261210_1400.png" => {
+                Reply::body(200, "image/png", fixture(name))
+                    .header("Cache-Control", "public, max-age=172800")
+            }
+            _ => Reply::status(404),
+        }
     } else {
         Reply::status(404)
     }
@@ -54,7 +65,7 @@ fn fixtures() -> Upstream {
 }
 
 #[test]
-fn the_five_tools_are_listed_read_only_with_output_schemas() {
+fn the_tools_are_listed_read_only_with_output_schemas() {
     let upstream = fixtures();
     let mut mcp = Mcp::start(&upstream);
     let tools = mcp.tools();
@@ -895,6 +906,11 @@ fn invalid_arguments_are_refused_before_any_request() {
             json!({"station_id": "1"}),
             "expected number, received string",
         ),
+        (
+            "get_radar_nowcast",
+            json!({"latitude": 64.1}),
+            "longitude: Invalid input: expected number, received undefined",
+        ),
     ] {
         let result = mcp.call(name, arguments);
         assert_eq!(result["isError"], true);
@@ -943,6 +959,166 @@ fn api_vedur_is_requests_pin_their_api_version_and_site_ones_send_none() {
             None
         };
         assert_eq!(version.as_deref(), expected, "{path}");
+    }
+}
+
+const RADAR_AT: &str = "2026-12-10T13:42:00Z";
+
+#[test]
+fn get_radar_nowcast_reads_the_recorded_keflavik_frames() {
+    let upstream = fixtures();
+    let mut mcp = Mcp::start_with(&upstream, &[("VEDUR_TEST_NOW", RADAR_AT)]);
+    let output = mcp.ok(
+        "get_radar_nowcast",
+        json!({
+            "latitude": 64.068,
+            "longitude": -21.958,
+            "label": "Hafnarfjörður harbour",
+            "at": "2026-12-10T13:32",
+        }),
+    );
+    assert_eq!(
+        upstream.seen(),
+        [
+            "/en.vedur.is/photos/radar_sv/261210_1330.png",
+            "/en.vedur.is/photos/radar_sv/261210_1315.png",
+            "/en.vedur.is/photos/radar_sv/261210_1300.png",
+        ]
+    );
+    assert!(
+        upstream
+            .api_versions()
+            .iter()
+            .all(|(_, version)| version.is_none())
+    );
+    assert_eq!(output["frame_time_utc"], "2026-12-10T13:30:00Z");
+    assert_eq!(output["frame_age_min"], 12);
+    assert_eq!(output["radius_km"], 30);
+    assert_eq!(output["label"], "Hafnarfjörður harbour");
+    assert_eq!(
+        output["frames_used"],
+        json!(["261210_1300", "261210_1315", "261210_1330"])
+    );
+    let dbz = output["echo"]["dbz"].as_f64().unwrap();
+    assert!(
+        (38.0..=43.0).contains(&dbz),
+        "Hafnarfjörður harbour dBZ {dbz}"
+    );
+    assert_eq!(output["echo"]["unknown"], false);
+    assert!(output["nearest_echo"]["distance_km"].as_f64().unwrap() < 2.0);
+    let toward = output["motion"]["toward_deg"].as_i64().unwrap();
+    assert!(
+        (45..=100).contains(&toward),
+        "motion should be east or north-east, got {toward}"
+    );
+    assert!(matches!(
+        output["motion"]["toward_compass"].as_str(),
+        Some("E" | "NE")
+    ));
+    assert_eq!(output["motion"]["ok"], true);
+    assert_eq!(output["eta_min"], 0);
+    let attribution = output["attribution"].as_str().unwrap();
+    assert!(
+        attribution
+            .starts_with("Heimild: Veðurstofa Íslands (vedur.is), sótt 2026-12-10 13:42 UTC")
+    );
+    assert!(attribution.contains("cannot tell sleet from rain"));
+    assert!(attribution.contains("https://en.vedur.is/about-imo/the-web/conditions"));
+    assert!(!attribution.contains("CC BY"));
+    assert!(
+        output["limitations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|line| line.as_str().unwrap().contains("sleet"))
+    );
+    assert!(output["summary"].as_str().unwrap().contains("UTC+0"));
+
+    let again = mcp.ok(
+        "get_radar_nowcast",
+        json!({
+            "latitude": 64.068,
+            "longitude": -21.958,
+            "at": "2026-12-10T13:30",
+        }),
+    );
+    assert_eq!(again["cached"], true);
+    assert_eq!(upstream.seen().len(), 3, "the second read is cached");
+    assert_eq!(mcp.finish(), "");
+}
+
+#[test]
+fn get_radar_nowcast_uses_the_newest_listed_frame_when_no_time_is_given() {
+    let upstream = fixtures();
+    let mut mcp = Mcp::start_with(&upstream, &[("VEDUR_TEST_NOW", "2026-12-10T14:12:00Z")]);
+    let output = mcp.ok(
+        "get_radar_nowcast",
+        json!({"latitude": 64.1417, "longitude": -21.9266}),
+    );
+    assert_eq!(
+        upstream.seen(),
+        [
+            "/en.vedur.is/weather/observations/radar/",
+            "/en.vedur.is/photos/radar_sv/261210_1400.png",
+            "/en.vedur.is/photos/radar_sv/261210_1330.png",
+        ]
+    );
+    assert_eq!(output["frame_time_utc"], "2026-12-10T14:00:00Z");
+    assert_eq!(output["frame_age_min"], 12);
+    assert!(
+        output["frames_used"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|name| name == "261210_1400")
+    );
+    assert_eq!(mcp.finish(), "");
+}
+
+#[test]
+fn get_radar_nowcast_rejects_coverage_format_and_availability_without_leaking_bytes() {
+    let upstream = fixtures();
+    let mut mcp = Mcp::start_with(&upstream, &[("VEDUR_TEST_NOW", RADAR_AT)]);
+    let outside = mcp.error(
+        "get_radar_nowcast",
+        json!({"latitude": 65.682, "longitude": -18.09}),
+    );
+    assert!(outside.contains("outside"), "{outside}");
+    let future = mcp.error(
+        "get_radar_nowcast",
+        json!({"latitude": 64.1417, "longitude": -21.9266, "at": "2026-12-10T14:00"}),
+    );
+    assert!(future.contains("future"), "{future}");
+    assert!(upstream.seen().is_empty(), "rejected before any request");
+    assert_eq!(mcp.finish(), "");
+
+    let cases = [
+        (
+            Reply::body(200, "image/png", fixture("radar-cropped.png")),
+            "540 by 383",
+        ),
+        (
+            Reply::body(200, "image/png", fixture("radar-shifted.png")),
+            "coastline",
+        ),
+        (
+            Reply::body(200, "image/png", b"not-a-png".to_vec()),
+            "not a readable PNG",
+        ),
+        (Reply::status(404), "not available"),
+        (Reply::status(302), "unexpected"),
+    ];
+
+    for (reply, expected) in cases {
+        let upstream = Upstream::new(move |_, _| reply.clone());
+        let mut mcp = Mcp::start_with(&upstream, &[("VEDUR_TEST_NOW", RADAR_AT)]);
+        let text = mcp.error(
+            "get_radar_nowcast",
+            json!({"latitude": 64.068, "longitude": -21.958, "at": "2026-12-10T13:30"}),
+        );
+        assert!(text.contains(expected), "{text}");
+        assert!(!text.contains("SECRET-UPSTREAM-TEXT"), "{text}");
+        assert_eq!(mcp.finish(), "");
     }
 }
 

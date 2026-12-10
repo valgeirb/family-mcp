@@ -4,6 +4,7 @@ mod http;
 mod input;
 mod observations;
 mod output;
+mod radar;
 mod server;
 mod stations;
 mod text;
@@ -11,7 +12,7 @@ mod watch;
 
 use std::process::ExitCode;
 
-const HELP: &str = "vedur-mcp — Icelandic weather from Veðurstofa Íslands (IMO), read only\n\n  vedur-mcp [serve]     Start the stdio MCP server\n  vedur-mcp --version   Print the installed version\n  vedur-mcp --help      Show this help\n\nNo account, key or saved session is needed. Data: Veðurstofa Íslands, CC BY 4.0 where declared.\n";
+const HELP: &str = "vedur-mcp — Icelandic weather from Veðurstofa Íslands (IMO), read only\n\n  vedur-mcp [serve]     Start the stdio MCP server\n  vedur-mcp --version   Print the installed version\n  vedur-mcp --help      Show this help\n\nNo account, key or saved session is needed. Data: Veðurstofa Íslands, CC BY 4.0 where declared; Keflavík radar images under the IMO website terms.\n";
 
 const FAILED: &str = "vedur-mcp failed. Check the MCP host configuration.";
 
