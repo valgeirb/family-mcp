@@ -9,14 +9,14 @@ at runtime.
 Visit [mcp.olinn.is](https://mcp.olinn.is) for a short introduction and installers
 in English and Icelandic.
 
-| Server                                              | Best for                            | What you get                                                                              | Login                                                                           | Platforms                       |
-| --------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------- |
-| **Abler** ([abler.io](https://www.abler.io))        | Sports schedules and messages       | Linked children, groups, events, attendance records, and messages                         | `abler-mcp auth login` opens a browser once; or capture/import a Chrome session | macOS or glibc Linux, arm64/x64 |
-| **InfoMentor**                                      | Icelandic school portal             | Children, timetables, messages, notifications, and updates                                | Private credentials, a private file, or an imported session                     | macOS or glibc Linux, arm64/x64 |
-| **Inna** ([inna.is](https://www.inna.is)) | Inna school portal (preview) | Timetables, assignments, grades, attendance, messages, and opt-in whole-day absence requests | Electronic ID with phone approval, or `inna-mcp auth login --google` in a browser window | macOS or glibc Linux, arm64/x64 |
-| **Krónan** ([kronan.is](https://kronan.is))         | Icelandic grocery shopping          | Products, recipes, purchase history, shopping-note and basket edits, and confirmed orders | Personal API token saved locally with `kronan-mcp auth set`                     | macOS or glibc Linux, arm64/x64 |
-| **Domino’s** ([dominos.is](https://www.dominos.is)) | Pizza ordering (preview) | Menu, quotes, receipts, tracking, and confirmed saved-card checkout                       | SMS code entered locally with `dominos-mcp auth login`                          | macOS or glibc Linux, arm64/x64 |
-| **Veður** ([vedur.is](https://www.vedur.is)) | Icelandic weather (preview) | IMO station search, forecasts, latest observations, official warnings, and forecaster commentary (read only) | None | macOS or Linux, arm64/x64 |
+| Server                                              | Best for                      | What you get                                                                                                 | Login                                                                                    | Platforms                       |
+| --------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- | ------------------------------- |
+| **Abler** ([abler.io](https://www.abler.io))        | Sports schedules and messages | Linked children, groups, events, attendance records, and messages                                            | `abler-mcp auth login` opens a browser once; or capture/import a Chrome session          | macOS or glibc Linux, arm64/x64 |
+| **InfoMentor**                                      | Icelandic school portal       | Children, timetables, messages, notifications, and updates                                                   | Private credentials, a private file, or an imported session                              | macOS or glibc Linux, arm64/x64 |
+| **Inna** ([inna.is](https://www.inna.is))           | Inna school portal (preview)  | Timetables, assignments, grades, attendance, messages, and opt-in whole-day absence requests                 | Electronic ID with phone approval, or `inna-mcp auth login --google` in a browser window | macOS or glibc Linux, arm64/x64 |
+| **Krónan** ([kronan.is](https://kronan.is))         | Icelandic grocery shopping    | Products, recipes, purchase history, shopping-note and basket edits, and confirmed orders                    | Personal API token saved locally with `kronan-mcp auth set`                              | macOS or glibc Linux, arm64/x64 |
+| **Domino’s** ([dominos.is](https://www.dominos.is)) | Pizza ordering (preview)      | Menu, quotes, receipts, tracking, and confirmed saved-card checkout                                          | SMS code entered locally with `dominos-mcp auth login`                                   | macOS or glibc Linux, arm64/x64 |
+| **Veður** ([vedur.is](https://www.vedur.is))        | Icelandic weather (preview)   | IMO station search, forecasts, latest observations, official warnings, and forecaster commentary (read only) | None                                                                                     | macOS or Linux, arm64/x64       |
 
 ## Abler
 
@@ -269,8 +269,9 @@ claude mcp add vedur -- /absolute/path/to/.local/bin/vedur-mcp serve
 
 See [tools, data sources, and attribution](packages/vedur-mcp/README.md). Data comes
 from Veðurstofa Íslands (IMO); forecasts use the vedur.is site's internal,
-unversioned API, which may change without notice. A failed warning request is an
-error, never “no warnings”.
+unversioned API, which may change without notice. `get_radar_nowcast` reads the
+public Keflavík radar images on en.vedur.is (reflectivity only). A failed warning
+request is an error, never “no warnings”.
 
 ## Security
 

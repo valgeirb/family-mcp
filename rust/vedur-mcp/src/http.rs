@@ -25,6 +25,9 @@ const API_VERSION: &str = "x-vi-api-version";
 /// `vedur.is` host 308s to this www host. Redirects are not followed.
 pub const GOTTVEDUR: &str = "https://www.vedur.is";
 
+/// The English IMO site. Keflavík radar frames are read from here. Redirects are not followed.
+pub const VEDUR_EN: &str = "https://en.vedur.is";
+
 const USER_AGENT: &str = concat!(
     "vedur-mcp/",
     env!("CARGO_PKG_VERSION"),
@@ -188,7 +191,11 @@ impl Http {
     fn target(&self, url: &str) -> String {
         #[cfg(feature = "test-origin")]
         {
-            for host in ["https://api.vedur.is/", "https://www.vedur.is/"] {
+            for host in [
+                "https://api.vedur.is/",
+                "https://www.vedur.is/",
+                "https://en.vedur.is/",
+            ] {
                 if let Some(rest) = url.strip_prefix(host) {
                     let name = &host["https://".len()..host.len() - 1];
                     return format!("{}/{name}/{rest}", self.origin);
@@ -411,6 +418,10 @@ mod tests {
         );
         assert_eq!(api_version("https://api.vedur.is/weatherx/stations"), None);
         assert_eq!(api_version("https://www.vedur.is/rss.xml/vaktin/"), None);
+        assert_eq!(
+            api_version("https://en.vedur.is/photos/radar_sv/261210_1330.png"),
+            None
+        );
     }
 
     #[test]

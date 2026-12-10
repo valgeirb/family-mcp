@@ -1,7 +1,7 @@
 {
   "name": "vedur-mcp",
   "version": "0.1.1",
-  "description": "Read-only Icelandic weather MCP: IMO (Veðurstofa Íslands) forecasts, observations, official warnings, and forecaster commentary",
+  "description": "Read-only Icelandic weather MCP: IMO (Veðurstofa Íslands) forecasts, observations, official warnings, forecaster commentary, and Keflavík radar",
   "license": "MIT",
   "author": "Ólafur Nils Sigurðsson",
   "type": "module",
@@ -25,7 +25,8 @@
         "get_forecast",
         "get_observations",
         "get_weather_alerts",
-        "get_weather_watch"
+        "get_weather_watch",
+        "get_radar_nowcast"
       ],
       "rust": "vedur-mcp"
     }

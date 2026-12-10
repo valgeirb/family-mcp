@@ -25,3 +25,29 @@ and a deliberately malformed item for regression tests.
 | `vaktin.xml`                 | `https://gottvedur.is/rss.xml/vaktin` (answers 308 to `https://gottvedur.is/rss.xml/vaktin/`) | Trimmed: the original 127 KB feed had 30 items. Kept the channel header and 7 items byte for byte, in feed order: 4 in the Veðurvakt category (3 of them also Sólmyrkvi) and 3 only in Skriðuvakt. The other 23 items were removed.                                         |
 | `synop-latest.json`          | `https://api.vedur.is/weather/observations/synop/latest?station_id=1`                         | Full response, recorded on 2026-10-13 at 10:32 UTC during the live smoke run.                                                                                                                                                                                              |
 | `aws-no-data.json`           | `https://api.vedur.is/weather/observations/aws/hour/latest?station_id=1&parameters=basic`    | Full body of the HTTP 404 the Weather API returned on 2026-10-13 at 10:32 UTC for a manned station without automatic data.                                                                                                                                                  |
+
+## Keflavík radar frames
+
+Recorded public radar images from the English IMO site, fetched anonymously (no
+key, cookie or account) on 2026-12-10 at 14:52 UTC. Licence: IMO website terms
+(<https://en.vedur.is/about-imo/the-web/conditions>), which allow use, including
+commercial use, when the Icelandic Meteorological Office and the download date
+are credited. These images are not CC BY 4.0. Tests serve the files from a
+loopback fake and never contact a live service.
+
+The frames are unmodified 540×383 PNGs. `radar-page.html` is synthetic: it has
+the same `'url':'radarsv' … 'mapCtrl'` shape as the live radar page, but it is
+not a copy of that page. `radar-cropped.png` and `radar-shifted.png` are derived
+from `261210_1330.png` (cropped to 520×360, and shifted 20 px in the map area
+with the legend row left in place) so format-change tests have a wrong size and
+a coastline that misses the landmark check.
+
+| File                  | URL                                                          | Notes                                      |
+| --------------------- | ------------------------------------------------------------ | ------------------------------------------ |
+| `261210_1300.png`     | `https://en.vedur.is/photos/radar_sv/261210_1300.png`        | Frame 2026-12-10 13:00 UTC. Unmodified.    |
+| `261210_1315.png`     | `https://en.vedur.is/photos/radar_sv/261210_1315.png`        | Frame 2026-12-10 13:15 UTC. Unmodified.    |
+| `261210_1330.png`     | `https://en.vedur.is/photos/radar_sv/261210_1330.png`        | Frame 2026-12-10 13:30 UTC. Unmodified.    |
+| `261210_1400.png`     | `https://en.vedur.is/photos/radar_sv/261210_1400.png`        | Frame 2026-12-10 14:00 UTC. Unmodified.    |
+| `radar-page.html`     | (synthetic; the live list is `https://en.vedur.is/weather/observations/radar/`) | Not a recorded response.            |
+| `radar-cropped.png`   | derived from `261210_1330.png`                               | Wrong size, for the format check.          |
+| `radar-shifted.png`   | derived from `261210_1330.png`                               | Coastline moved, legend kept.              |

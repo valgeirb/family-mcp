@@ -1,5 +1,6 @@
 //! Tool arguments, checked as strict objects with zod 4's issue texts (mcp-runtime's `input`).
 
+use chrono::{DateTime, NaiveDateTime, Utc};
 use mcp_runtime::input::{Parse, object, optional};
 use rmcp::model::JsonObject;
 use serde_json::Value;
@@ -14,13 +15,41 @@ pub const WATCH_LIMIT: (i64, i64) = (1, 20);
 
 pub const QUERY_LENGTH: (usize, usize) = (1, 100);
 
+pub const LATITUDE: (f64, f64) = (-90.0, 90.0);
+
+pub const LONGITUDE: (f64, f64) = (-180.0, 180.0);
+
+pub const RADIUS_KM: (i64, i64) = (1, 90);
+
+pub const LABEL_LENGTH: (usize, usize) = (1, 100);
+
 #[derive(Debug, PartialEq)]
 pub enum Call {
-    SearchStations { query: String, active: bool },
-    Forecast { station_id: i64, days: i64 },
-    Observations { station_id: i64 },
-    Alerts { area_id: Option<i64>, english: bool },
-    Watch { limit: i64 },
+    SearchStations {
+        query: String,
+        active: bool,
+    },
+    Forecast {
+        station_id: i64,
+        days: i64,
+    },
+    Observations {
+        station_id: i64,
+    },
+    Alerts {
+        area_id: Option<i64>,
+        english: bool,
+    },
+    Watch {
+        limit: i64,
+    },
+    RadarNowcast {
+        latitude: f64,
+        longitude: f64,
+        label: Option<String>,
+        radius_km: i64,
+        at: Option<DateTime<Utc>>,
+    },
 }
 
 /// `z.number().int().min(min).max(max)`.
@@ -56,6 +85,42 @@ fn boolean(parse: &mut Parse, value: Option<&Value>) -> Option<bool> {
         parse.wrong_type("boolean", value);
     }
     flag
+}
+
+/// `z.number().min(min).max(max)` for a coordinate. JSON numbers are finite.
+fn coordinate(parse: &mut Parse, value: Option<&Value>, (min, max): (f64, f64)) -> Option<f64> {
+    let Some(number) = value.and_then(Value::as_f64) else {
+        parse.wrong_type("number", value);
+        return None;
+    };
+    let mut valid = true;
+
+    if number < min {
+        parse.issue(format!("Too small: expected number to be >={min}"), true);
+        valid = false;
+    }
+
+    if number > max {
+        parse.issue(format!("Too big: expected number to be <={max}"), true);
+        valid = false;
+    }
+    valid.then_some(number)
+}
+
+/// `YYYY-MM-DDTHH:MM` in UTC, with no suffix.
+fn at_timestamp(parse: &mut Parse, value: Option<&Value>) -> Option<DateTime<Utc>> {
+    let Some(text) = value.and_then(Value::as_str) else {
+        parse.wrong_type("string", value);
+        return None;
+    };
+
+    match NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M") {
+        Ok(time) if text.len() == 16 => Some(time.and_utc()),
+        _ => {
+            parse.issue("expected a UTC timestamp YYYY-MM-DDTHH:MM".into(), true);
+            None
+        }
+    }
 }
 
 /// `z.enum(["is", "en"])`: whether English was chosen.
@@ -166,6 +231,39 @@ pub fn parse(name: &str, arguments: &JsonObject) -> Result<Call, String> {
                 limit: limit.unwrap_or(5),
             })
         }
+        "get_radar_nowcast" => {
+            let (latitude, longitude, label, radius_km, at) = object(
+                arguments,
+                &["latitude", "longitude", "label", "radius_km", "at"],
+                |parse, args| {
+                    let latitude =
+                        coordinate(&mut parse.at("latitude"), args.get("latitude"), LATITUDE);
+                    let longitude =
+                        coordinate(&mut parse.at("longitude"), args.get("longitude"), LONGITUDE);
+                    let label = optional(parse, args, "label", |parse, value| {
+                        parse.string(value, LABEL_LENGTH)
+                    });
+                    let radius_km = optional(parse, args, "radius_km", |parse, value| {
+                        integer(parse, value, RADIUS_KM)
+                    });
+                    let at = optional(parse, args, "at", at_timestamp);
+                    (latitude, longitude, label, radius_km, at)
+                },
+                |(_, _, label, _, _)| {
+                    label
+                        .as_deref()
+                        .is_some_and(|label| !label.is_empty() && label.trim().is_empty())
+                        .then_some("label: must contain a character other than whitespace")
+                },
+            )?;
+            Ok(Call::RadarNowcast {
+                latitude: latitude.ok_or_else(String::new)?,
+                longitude: longitude.ok_or_else(String::new)?,
+                label: label.map(|label| label.trim().to_owned()),
+                radius_km: radius_km.unwrap_or(30),
+                at,
+            })
+        }
         _ => Err(String::new()),
     }
 }
@@ -241,6 +339,42 @@ mod tests {
         assert_eq!(
             call("get_weather_watch", json!({"limit": 20})),
             Ok(Call::Watch { limit: 20 })
+        );
+        assert_eq!(
+            call(
+                "get_radar_nowcast",
+                json!({"latitude": 64.1417, "longitude": -21.9266})
+            ),
+            Ok(Call::RadarNowcast {
+                latitude: 64.1417,
+                longitude: -21.9266,
+                label: None,
+                radius_km: 30,
+                at: None,
+            })
+        );
+        assert_eq!(
+            call(
+                "get_radar_nowcast",
+                json!({
+                    "latitude": 64.068,
+                    "longitude": -21.958,
+                    "label": " Hafnarfjörður ",
+                    "radius_km": 90,
+                    "at": "2026-12-10T13:30",
+                })
+            ),
+            Ok(Call::RadarNowcast {
+                latitude: 64.068,
+                longitude: -21.958,
+                label: Some("Hafnarfjörður".into()),
+                radius_km: 90,
+                at: Some(
+                    NaiveDateTime::parse_from_str("2026-12-10T13:30", "%Y-%m-%dT%H:%M")
+                        .unwrap()
+                        .and_utc()
+                ),
+            })
         );
     }
 
@@ -336,6 +470,51 @@ mod tests {
                 "get_weather_watch",
                 json!({"limit": 5, "x": 1}),
                 r#"Unrecognized key: "x""#,
+            ),
+            (
+                "get_radar_nowcast",
+                json!({}),
+                "latitude: Invalid input: expected number, received undefined, longitude: Invalid input: expected number, received undefined",
+            ),
+            (
+                "get_radar_nowcast",
+                json!({"latitude": 64.1, "longitude": "x"}),
+                "longitude: Invalid input: expected number, received string",
+            ),
+            (
+                "get_radar_nowcast",
+                json!({"latitude": 91, "longitude": 0}),
+                "latitude: Too big: expected number to be <=90",
+            ),
+            (
+                "get_radar_nowcast",
+                json!({"latitude": 64, "longitude": -181}),
+                "longitude: Too small: expected number to be >=-180",
+            ),
+            (
+                "get_radar_nowcast",
+                json!({"latitude": 64.1, "longitude": -21.9, "radius_km": 0}),
+                "radius_km: Too small: expected number to be >=1",
+            ),
+            (
+                "get_radar_nowcast",
+                json!({"latitude": 64.1, "longitude": -21.9, "radius_km": 91}),
+                "radius_km: Too big: expected number to be <=90",
+            ),
+            (
+                "get_radar_nowcast",
+                json!({"latitude": 64.1, "longitude": -21.9, "label": "   "}),
+                "label: must contain a character other than whitespace",
+            ),
+            (
+                "get_radar_nowcast",
+                json!({"latitude": 64.1, "longitude": -21.9, "at": "2026-12-10 13:30"}),
+                "at: expected a UTC timestamp YYYY-MM-DDTHH:MM",
+            ),
+            (
+                "get_radar_nowcast",
+                json!({"latitude": 64.1, "longitude": -21.9, "at": "2026-13-10T13:30"}),
+                "at: expected a UTC timestamp YYYY-MM-DDTHH:MM",
             ),
         ];
 

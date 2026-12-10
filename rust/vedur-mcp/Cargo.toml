@@ -1,7 +1,7 @@
 [package]
 name = "vedur-mcp"
 version = "0.1.1"
-description = "Read-only Icelandic weather MCP server for Veðurstofa Íslands (IMO) forecasts, observations and warnings"
+description = "Read-only Icelandic weather MCP server for Veðurstofa Íslands (IMO) forecasts, observations, warnings and Keflavík radar"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -18,6 +18,8 @@ test-origin = []
 # Already linked through rmcp; used for fetched_at and the CAP and RSS timestamps.
 chrono = { version = "=0.4.45", default-features = false, features = ["now"] }
 mcp-runtime = { path = "../mcp-runtime" }
+# Keflavík radar frames. Pure Rust.
+png = "=0.18.1"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls"] }
 rmcp = { version = "=3.5.1", default-features = false, features = ["server"] }
 # The vaktin RSS feed; rejects DTDs by default.
