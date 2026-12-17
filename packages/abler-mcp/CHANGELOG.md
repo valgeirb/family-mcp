@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.3
+
+- Restores `list_schedule` and `list_child_schedules` after Abler removed its
+  original schedule query. Earlier versions could still sign in and load groups
+  and messages while failing to fetch practices and other events.
+- The tools now use Abler’s `scheduleV2` query. Existing filters, per-child
+  attendance, pagination and event IDs keep the same MCP format. With no
+  dates, the schedule starts at midnight today in Iceland.
+- Upgrade and restart your MCP host. A working session stays valid. If upgrading
+  from 0.6.0 or earlier, run `abler-mcp auth migrate` once.
+
 ## 0.7.2
 
 Released 2026-10-12.
