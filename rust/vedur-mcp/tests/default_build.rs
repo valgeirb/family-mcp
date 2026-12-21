@@ -42,6 +42,7 @@ fn the_default_build_ignores_the_test_variables() {
     assert!(mentions(&built, b"https://www.vedur.is"));
     assert!(mentions(&built, b"https://gottvedur.is"));
     assert!(mentions(&built, b"https://en.vedur.is"));
+    assert!(mentions(&built, b"https://eldri.vedur.is"));
 }
 
 /// Not vacuous: the search finds the variables in the binary that reads them.

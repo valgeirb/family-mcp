@@ -270,7 +270,8 @@ claude mcp add vedur -- /absolute/path/to/.local/bin/vedur-mcp serve
 See [tools, data sources, and attribution](packages/vedur-mcp/README.md). Data comes
 from Veðurstofa Íslands (IMO); forecasts use the vedur.is site's internal,
 unversioned API, which may change without notice. `get_radar_nowcast` reads the
-public Keflavík radar images on en.vedur.is (reflectivity only). A failed warning
+public Keflavík radar images on en.vedur.is, with eldri.vedur.is as fallback
+when the English host does not answer (reflectivity only). A failed warning
 request is an error, never “no warnings”.
 
 ## Security

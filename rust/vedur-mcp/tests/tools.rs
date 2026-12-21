@@ -1044,6 +1044,14 @@ fn get_radar_nowcast_reads_the_recorded_keflavik_frames() {
     );
     assert_eq!(again["cached"], true);
     assert_eq!(upstream.seen().len(), 3, "the second read is cached");
+    assert_eq!(
+        output["source"]["urls"],
+        json!([
+            "https://en.vedur.is/photos/radar_sv/261210_1300.png",
+            "https://en.vedur.is/photos/radar_sv/261210_1315.png",
+            "https://en.vedur.is/photos/radar_sv/261210_1330.png",
+        ])
+    );
     assert_eq!(mcp.finish(), "");
 }
 
@@ -1120,6 +1128,254 @@ fn get_radar_nowcast_rejects_coverage_format_and_availability_without_leaking_by
         assert!(!text.contains("SECRET-UPSTREAM-TEXT"), "{text}");
         assert_eq!(mcp.finish(), "");
     }
+}
+
+fn radar_frame_reply(name: &str) -> Reply {
+    match name {
+        "261210_1300.png" | "261210_1315.png" | "261210_1330.png" | "261210_1400.png" => {
+            Reply::body(200, "image/png", fixture(name))
+        }
+        _ => Reply::status(404),
+    }
+}
+
+fn radar_fallback_routes(path: &str, primary: Reply) -> Reply {
+    if path.starts_with("/en.vedur.is/") {
+        primary
+    } else if path == "/eldri.vedur.is/vedur/athuganir/vedurradar/" {
+        Reply::body(200, "text/html; charset=utf-8", fixture("radar-page.html"))
+    } else if let Some(name) = path.strip_prefix("/eldri.vedur.is/photos/radar_sv/") {
+        radar_frame_reply(name)
+    } else {
+        Reply::status(404)
+    }
+}
+
+#[test]
+fn get_radar_nowcast_falls_back_to_eldri_when_the_english_host_fails() {
+    let upstream = Upstream::new(|path, _| radar_fallback_routes(path, Reply::status(503)));
+    let mut mcp = Mcp::start_with(&upstream, &[("VEDUR_TEST_NOW", RADAR_AT)]);
+    let output = mcp.ok(
+        "get_radar_nowcast",
+        json!({
+            "latitude": 64.068,
+            "longitude": -21.958,
+            "at": "2026-12-10T13:30",
+        }),
+    );
+    let seen = upstream.seen();
+    assert_eq!(
+        seen.iter()
+            .filter(|path| path.starts_with("/en.vedur.is/"))
+            .count(),
+        9,
+        "each primary frame is retried twice: {seen:?}"
+    );
+    assert_eq!(
+        seen.iter()
+            .filter(|path| path.starts_with("/eldri.vedur.is/photos/radar_sv/"))
+            .cloned()
+            .collect::<Vec<_>>(),
+        [
+            "/eldri.vedur.is/photos/radar_sv/261210_1330.png",
+            "/eldri.vedur.is/photos/radar_sv/261210_1315.png",
+            "/eldri.vedur.is/photos/radar_sv/261210_1300.png",
+        ]
+    );
+    assert_eq!(output["frame_time_utc"], "2026-12-10T13:30:00Z");
+    assert_eq!(
+        output["source"]["urls"],
+        json!([
+            "https://eldri.vedur.is/photos/radar_sv/261210_1300.png",
+            "https://eldri.vedur.is/photos/radar_sv/261210_1315.png",
+            "https://eldri.vedur.is/photos/radar_sv/261210_1330.png",
+        ])
+    );
+    let dbz = output["echo"]["dbz"].as_f64().unwrap();
+    assert!(
+        (38.0..=43.0).contains(&dbz),
+        "Hafnarfjörður harbour dBZ {dbz}"
+    );
+    assert_eq!(mcp.finish(), "");
+}
+
+#[test]
+fn get_radar_nowcast_falls_back_the_listing_page_when_the_english_page_fails() {
+    let upstream = Upstream::new(|path, _| {
+        if path == "/en.vedur.is/weather/observations/radar/" {
+            Reply::dropped()
+        } else if path.starts_with("/en.vedur.is/photos/radar_sv/") {
+            routes(path)
+        } else {
+            radar_fallback_routes(path, Reply::status(404))
+        }
+    });
+    let mut mcp = Mcp::start_with(&upstream, &[("VEDUR_TEST_NOW", "2026-12-10T14:12:00Z")]);
+    let output = mcp.ok(
+        "get_radar_nowcast",
+        json!({"latitude": 64.1417, "longitude": -21.9266}),
+    );
+    let seen = upstream.seen();
+    assert_eq!(
+        seen.iter()
+            .filter(|path| *path == "/en.vedur.is/weather/observations/radar/")
+            .count(),
+        3
+    );
+    assert!(
+        seen.iter()
+            .any(|path| path == "/eldri.vedur.is/vedur/athuganir/vedurradar/")
+    );
+    assert!(
+        seen.iter()
+            .any(|path| path == "/en.vedur.is/photos/radar_sv/261210_1400.png")
+    );
+    assert!(
+        !seen
+            .iter()
+            .any(|path| path.starts_with("/eldri.vedur.is/photos/")),
+        "working English frames stay on the primary host: {seen:?}"
+    );
+    assert_eq!(output["frame_time_utc"], "2026-12-10T14:00:00Z");
+    assert_eq!(
+        output["source"]["urls"][0],
+        "https://eldri.vedur.is/vedur/athuganir/vedurradar/"
+    );
+    assert_eq!(mcp.finish(), "");
+}
+
+#[test]
+fn get_radar_nowcast_errors_when_both_radar_hosts_fail() {
+    let upstream = Upstream::new(|_, _| Reply::status(503));
+    let mut mcp = Mcp::start_with(&upstream, &[("VEDUR_TEST_NOW", RADAR_AT)]);
+    let text = mcp.error(
+        "get_radar_nowcast",
+        json!({
+            "latitude": 64.068,
+            "longitude": -21.958,
+            "at": "2026-12-10T13:30",
+        }),
+    );
+    assert!(text.contains("did not answer"), "{text}");
+    assert!(!text.contains("SECRET-UPSTREAM-TEXT"), "{text}");
+    let seen = upstream.seen();
+    assert_eq!(
+        seen.iter()
+            .filter(|path| path.starts_with("/en.vedur.is/photos/radar_sv/261210_1330.png"))
+            .count(),
+        3
+    );
+    assert_eq!(
+        seen.iter()
+            .filter(|path| path.starts_with("/eldri.vedur.is/photos/radar_sv/261210_1330.png"))
+            .count(),
+        3
+    );
+    assert_eq!(mcp.finish(), "");
+
+    let listing = Upstream::new(|_, _| Reply::status(503));
+    let mut mcp = Mcp::start_with(&listing, &[("VEDUR_TEST_NOW", "2026-12-10T14:12:00Z")]);
+    let text = mcp.error(
+        "get_radar_nowcast",
+        json!({"latitude": 64.1417, "longitude": -21.9266}),
+    );
+    assert!(text.contains("did not answer"), "{text}");
+    let seen = listing.seen();
+    assert_eq!(
+        seen.iter()
+            .filter(|path| *path == "/en.vedur.is/weather/observations/radar/")
+            .count(),
+        3
+    );
+    assert_eq!(
+        seen.iter()
+            .filter(|path| *path == "/eldri.vedur.is/vedur/athuganir/vedurradar/")
+            .count(),
+        3
+    );
+    assert_eq!(mcp.finish(), "");
+}
+
+#[test]
+fn get_radar_nowcast_falls_back_after_primary_timeouts() {
+    let upstream = Upstream::new(|path, _| {
+        if path == "/en.vedur.is/photos/radar_sv/261210_1330.png" {
+            Reply::status(503).delayed(Duration::from_millis(2500))
+        } else if path.starts_with("/en.vedur.is/") {
+            routes(path)
+        } else {
+            radar_fallback_routes(path, Reply::status(404))
+        }
+    });
+    let mut mcp = Mcp::start_with(&upstream, &[("VEDUR_TEST_NOW", RADAR_AT)]);
+    let output = mcp.ok(
+        "get_radar_nowcast",
+        json!({
+            "latitude": 64.068,
+            "longitude": -21.958,
+            "at": "2026-12-10T13:30",
+        }),
+    );
+    assert_eq!(output["frame_time_utc"], "2026-12-10T13:30:00Z");
+    assert!(
+        upstream
+            .seen()
+            .iter()
+            .any(|path| path.starts_with("/eldri.vedur.is/photos/radar_sv/")),
+        "{:?}",
+        upstream.seen()
+    );
+    assert_eq!(mcp.finish(), "");
+}
+
+#[test]
+fn get_radar_nowcast_does_not_fall_back_on_a_missing_frame_or_a_redirect() {
+    let missing = Upstream::new(|path, _| radar_fallback_routes(path, Reply::status(404)));
+    let mut mcp = Mcp::start_with(&missing, &[("VEDUR_TEST_NOW", RADAR_AT)]);
+    let text = mcp.error(
+        "get_radar_nowcast",
+        json!({
+            "latitude": 64.068,
+            "longitude": -21.958,
+            "at": "2026-12-10T13:30",
+        }),
+    );
+    assert!(text.contains("not available"), "{text}");
+    assert!(
+        missing
+            .seen()
+            .iter()
+            .all(|path| path.starts_with("/en.vedur.is/")),
+        "{:?}",
+        missing.seen()
+    );
+    assert_eq!(mcp.finish(), "");
+
+    let redirect = Upstream::new(|path, _| {
+        radar_fallback_routes(
+            path,
+            Reply::status(302).header("Location", "https://eldri.vedur.is/"),
+        )
+    });
+    let mut mcp = Mcp::start_with(&redirect, &[("VEDUR_TEST_NOW", RADAR_AT)]);
+    let text = mcp.error(
+        "get_radar_nowcast",
+        json!({
+            "latitude": 64.068,
+            "longitude": -21.958,
+            "at": "2026-12-10T13:30",
+        }),
+    );
+    assert!(text.contains("unexpected"), "{text}");
+    assert!(
+        redirect
+            .seen()
+            .iter()
+            .all(|path| path.starts_with("/en.vedur.is/")),
+        "{:?}",
+        redirect.seen()
+    );
+    assert_eq!(mcp.finish(), "");
 }
 
 #[test]

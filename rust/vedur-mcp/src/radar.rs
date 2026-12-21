@@ -1,4 +1,5 @@
-//! `get_radar_nowcast`: the Keflavík ("South West") precipitation radar on en.vedur.is.
+//! `get_radar_nowcast`: the Keflavík ("South West") precipitation radar on en.vedur.is, with
+//! eldri.vedur.is as the fallback when the English host does not answer.
 //!
 //! Frames are the public 540×383 PNGs at `/photos/radar_sv/YYMMDD_HHMM.png` (UTC, every five
 //! minutes). They carry no georeference. The projection below is a one-standard-parallel Lambert
@@ -18,7 +19,7 @@ use chrono::{DateTime, Datelike, Duration, TimeZone, Timelike, Utc};
 use mcp_runtime::Fail;
 use serde_json::{Map, Value, json};
 
-use crate::http::{self, FetchError, Fetched, VEDUR_EN};
+use crate::http::{self, FetchError, Fetched, VEDUR_ELDRI, VEDUR_EN};
 use crate::output::{self, Output, fetch_failure, timestamp};
 
 pub const MAX_BYTES: usize = 2 * 1024 * 1024;
@@ -208,7 +209,7 @@ const NO_FRAME: Fail = Fail::Safe(
     "That Keflavík radar frame is not available. Frames are published a few minutes after their UTC timestamp and older frames are removed.",
 );
 
-const REFUSED: Fail = Fail::Safe("en.vedur.is refused the Keflavík radar request.");
+const REFUSED: Fail = Fail::Safe("Veðurstofa Íslands refused the Keflavík radar request.");
 
 const FEW_FRAMES: &str = "Fewer than two radar frames, so motion was not estimated.";
 
@@ -393,8 +394,36 @@ fn page_url() -> String {
     format!("{VEDUR_EN}/weather/observations/radar/")
 }
 
+/// The English radar path is absent on the older host; the Icelandic listing uses the same
+/// `radarsv` / `photos/radar_sv` markup.
+fn fallback_page_url() -> String {
+    format!("{VEDUR_ELDRI}/vedur/athuganir/vedurradar/")
+}
+
 fn frame_url(at: DateTime<Utc>) -> String {
     format!("{VEDUR_EN}/photos/radar_sv/{}.png", format_stamp(at))
+}
+
+fn fallback_frame_url(at: DateTime<Utc>) -> String {
+    format!("{VEDUR_ELDRI}/photos/radar_sv/{}.png", format_stamp(at))
+}
+
+/// GET `primary`, and only after a connection failure, timeout or 5xx, GET `fallback`.
+/// A 4xx answer or a redirect stays on the primary host. Redirects are never followed.
+async fn get_with_fallback(
+    http: &http::Http,
+    primary: &str,
+    fallback: &str,
+    accept: &str,
+) -> Result<(Fetched, String), FetchError> {
+    match http.get(primary, accept, MAX_BYTES).await {
+        Ok(fetched) => Ok((fetched, primary.to_owned())),
+        Err(FetchError::Unavailable) => {
+            let fetched = http.get(fallback, accept, MAX_BYTES).await?;
+            Ok((fetched, fallback.to_owned()))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// The South West block of the radar page: `'url' : 'radarsv' … 'mapCtrl'`.
@@ -1186,7 +1215,7 @@ fn report(
         json!({
             "provider": output::PROVIDER,
             "dataset": "Keflavík (South West) precipitation radar",
-            "api": "en.vedur.is radar images (unversioned)",
+            "api": "IMO radar images (unversioned)",
             "urls": urls,
         }),
     );
@@ -1244,6 +1273,7 @@ struct Loaded {
     stamp: DateTime<Utc>,
     fetched: Fetched,
     field: Field,
+    url: String,
 }
 
 fn frame_failure(error: FetchError) -> Fail {
@@ -1266,16 +1296,14 @@ pub async fn run(http: &http::Http, query: Query) -> Output {
         }
         (None, frame, None)
     } else {
-        let url = page_url();
-        let fetched = http
-            .get(&url, HTML, MAX_BYTES)
+        let (fetched, url) = get_with_fallback(http, &page_url(), &fallback_page_url(), HTML)
             .await
             .map_err(|error| fetch_failure(error, REFUSED))?;
         let html = std::str::from_utf8(&fetched.body).map_err(|_| PAGE)?;
         let names = list_frames(html).ok_or(PAGE)?;
         let newest = *names.last().ok_or(PAGE)?;
         http.keep(&fetched);
-        (Some(fetched), newest, Some(names))
+        (Some((fetched, url)), newest, Some(names))
     };
     let mut loaded = Vec::new();
 
@@ -1293,12 +1321,13 @@ pub async fn run(http: &http::Http, query: Query) -> Output {
             }
             continue;
         }
-        let url = frame_url(stamp);
-        let fetched = match http.get(&url, PNG, MAX_BYTES).await {
-            Ok(fetched) => fetched,
-            Err(error) if is_target => return Err(frame_failure(error)),
-            Err(_) => continue,
-        };
+        let (fetched, url) =
+            match get_with_fallback(http, &frame_url(stamp), &fallback_frame_url(stamp), PNG).await
+            {
+                Ok(pair) => pair,
+                Err(error) if is_target => return Err(frame_failure(error)),
+                Err(_) => continue,
+            };
         let image = decode(&fetched.body)?;
         check_format(&image)?;
         let field = to_field(&image);
@@ -1307,6 +1336,7 @@ pub async fn run(http: &http::Http, query: Query) -> Output {
             stamp,
             fetched,
             field,
+            url,
         });
     }
     loaded.sort_by_key(|frame| frame.stamp);
@@ -1316,18 +1346,18 @@ pub async fn run(http: &http::Http, query: Query) -> Output {
     }
     let mut urls = Vec::new();
 
-    if page.is_some() {
-        urls.push(page_url());
+    if let Some((_, page_url)) = &page {
+        urls.push(page_url.clone());
     }
 
     for frame in &loaded {
-        urls.push(frame_url(frame.stamp));
+        urls.push(frame.url.clone());
     }
     let url_refs: Vec<&str> = urls.iter().map(String::as_str).collect();
     let mut fetched_at = loaded[0].fetched.fetched_at;
     let mut cached = false;
 
-    if let Some(page) = &page {
+    if let Some((page, _)) = &page {
         fetched_at = fetched_at.min(page.fetched_at);
         cached |= page.cached;
     }
@@ -1525,6 +1555,29 @@ mod tests {
         assert!(list_frames("<html>'url':'radarisl''mapCtrl'</html>").is_none());
         let spaced = "'url' : 'radarsv' /photos/radar_sv/261210_1400.png 'mapCtrl'";
         assert_eq!(list_frames(spaced).unwrap().len(), 1);
+        let icelandic = "VI.imgConf[1] = {'title':'Suðvesturland','url':'radarsv','0' : '/photos/radar_sv/261210_1400.png','mapCtrl':null };";
+        assert_eq!(list_frames(icelandic).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn fallback_urls_use_the_icelandic_listing_and_the_same_south_west_frames() {
+        let at = Utc.with_ymd_and_hms(2026, 12, 10, 13, 30, 0).unwrap();
+        assert_eq!(
+            page_url(),
+            "https://en.vedur.is/weather/observations/radar/"
+        );
+        assert_eq!(
+            fallback_page_url(),
+            "https://eldri.vedur.is/vedur/athuganir/vedurradar/"
+        );
+        assert_eq!(
+            frame_url(at),
+            "https://en.vedur.is/photos/radar_sv/261210_1330.png"
+        );
+        assert_eq!(
+            fallback_frame_url(at),
+            "https://eldri.vedur.is/photos/radar_sv/261210_1330.png"
+        );
     }
 
     #[test]

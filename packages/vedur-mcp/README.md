@@ -81,7 +81,8 @@ which are a different numbering. Warnings default to IMO's Icelandic text;
 `language: "en"` selects the English text.
 
 `get_radar_nowcast` reads the public Keflavík ("South West") radar images on
-en.vedur.is. `latitude` and `longitude` are decimal degrees. `radius_km` is how
+en.vedur.is, and on eldri.vedur.is when the English host does not answer.
+`latitude` and `longitude` are decimal degrees. `radius_km` is how
 far to search for the nearest echo of at least 13 dBZ (default 30 km, at most
 90). `at` is a past UTC time `YYYY-MM-DDTHH:MM` with no timezone suffix; it is
 floored to the previous 5-minute frame. Omit it for the newest frame on the
@@ -104,14 +105,14 @@ Example places inside the image: Hallgrímskirkja in Reykjavík (64.1417,
 
 ## Data sources
 
-| Tool                 | Source                                                                                                                                         | Kind                                                                  |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `search_stations`    | `https://api.vedur.is/weather/stations`                                                                                                        | Documented IMO Weather API (OpenAPI, CC BY 4.0)                       |
-| `get_forecast`       | `https://www.vedur.is/api/forecasts/station/?stationId=…`                                                                                      | The vedur.is site's internal JSON API (unversioned)                   |
-| `get_observations`   | `https://api.vedur.is/weather/observations/aws/hour/latest`, then `https://api.vedur.is/weather/observations/synop/latest` when it has no data | Documented IMO Weather API (OpenAPI, CC BY 4.0)                       |
-| `get_weather_alerts` | `https://api.vedur.is/cap/capbroker/active/detailed/all`                                                                                       | Documented IMO CAP API (OpenAPI, CC BY 4.0)                           |
-| `get_weather_watch`  | `https://www.vedur.is/rss.xml/vaktin/`                                                                                                         | vedur.is RSS feed, editorial                                          |
-| `get_radar_nowcast`  | `https://en.vedur.is/weather/observations/radar/` and `https://en.vedur.is/photos/radar_sv/YYMMDD_HHMM.png`                                    | en.vedur.is radar images (unversioned). Website terms, not CC BY 4.0. |
+| Tool                 | Source                                                                                                                                                                                                                                            | Kind                                                          |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `search_stations`    | `https://api.vedur.is/weather/stations`                                                                                                                                                                                                           | Documented IMO Weather API (OpenAPI, CC BY 4.0)               |
+| `get_forecast`       | `https://www.vedur.is/api/forecasts/station/?stationId=…`                                                                                                                                                                                         | The vedur.is site's internal JSON API (unversioned)           |
+| `get_observations`   | `https://api.vedur.is/weather/observations/aws/hour/latest`, then `https://api.vedur.is/weather/observations/synop/latest` when it has no data                                                                                                    | Documented IMO Weather API (OpenAPI, CC BY 4.0)               |
+| `get_weather_alerts` | `https://api.vedur.is/cap/capbroker/active/detailed/all`                                                                                                                                                                                          | Documented IMO CAP API (OpenAPI, CC BY 4.0)                   |
+| `get_weather_watch`  | `https://www.vedur.is/rss.xml/vaktin/`                                                                                                                                                                                                            | vedur.is RSS feed, editorial                                  |
+| `get_radar_nowcast`  | Primary: `https://en.vedur.is/weather/observations/radar/` and `https://en.vedur.is/photos/radar_sv/YYMMDD_HHMM.png`. Fallback: `https://eldri.vedur.is/vedur/athuganir/vedurradar/` and `https://eldri.vedur.is/photos/radar_sv/YYMMDD_HHMM.png` | IMO radar images (unversioned). Website terms, not CC BY 4.0. |
 
 **Internal API caveat.** The forecast comes from the API behind the vedur.is
 website, which IMO operates but does not document or version. It may change
@@ -152,6 +153,12 @@ percent-encoded, and every string is bounded.
   page and then the newest frame plus the frames 15 and 30 minutes earlier when
   the page lists them. With `at`, it requests that frame and those two earlier
   frames directly, one request per frame. Redirects are not followed.
+- Each radar request goes to en.vedur.is first. After a connection failure,
+  timeout, or 5xx (including the usual retries), the same resource is requested
+  from eldri.vedur.is: the Icelandic radar listing at
+  `/vedur/athuganir/vedurradar/` (the English path is not on that host) and the
+  same `/photos/radar_sv/` frames. A 4xx answer or a redirect is not a fallback.
+  `source.urls` lists the URLs that were actually read.
 - Requests to api.vedur.is pin `x-vi-api-version`: `2026-02-17` for the Weather
   API and `2026-04-14` for the CAP API, the OpenAPI versions the response shapes
   were checked against. www.vedur.is site requests send no version header.
