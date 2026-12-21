@@ -28,6 +28,9 @@ pub const GOTTVEDUR: &str = "https://www.vedur.is";
 /// The English IMO site. Keflavík radar frames are read from here. Redirects are not followed.
 pub const VEDUR_EN: &str = "https://en.vedur.is";
 
+/// The older IMO site. Used only when [`VEDUR_EN`] fails to answer. Redirects are not followed.
+pub const VEDUR_ELDRI: &str = "https://eldri.vedur.is";
+
 const USER_AGENT: &str = concat!(
     "vedur-mcp/",
     env!("CARGO_PKG_VERSION"),
@@ -195,6 +198,7 @@ impl Http {
                 "https://api.vedur.is/",
                 "https://www.vedur.is/",
                 "https://en.vedur.is/",
+                "https://eldri.vedur.is/",
             ] {
                 if let Some(rest) = url.strip_prefix(host) {
                     let name = &host["https://".len()..host.len() - 1];
@@ -420,6 +424,10 @@ mod tests {
         assert_eq!(api_version("https://www.vedur.is/rss.xml/vaktin/"), None);
         assert_eq!(
             api_version("https://en.vedur.is/photos/radar_sv/261210_1330.png"),
+            None
+        );
+        assert_eq!(
+            api_version("https://eldri.vedur.is/photos/radar_sv/261210_1330.png"),
             None
         );
     }
